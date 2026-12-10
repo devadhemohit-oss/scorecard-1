@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cricket Scorecard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #101820; color: white; font-family: Arial, sans-serif;
+            padding: 25px;
+        }
+        .container {
+            max-width: 700px; margin: auto; padding: 25px;
+            background: #1c2935; border-radius: 15px; text-align: center;
+        }
+        h1 { color: #f5c542; margin-bottom: 20px; }
+        h2, h3 { margin: 20px 0; }
+        input {
+            width: 100%; padding: 13px; margin: 8px 0;
+            border: none; border-radius: 6px;
+        }
+        button {
+            background: #f5c542; color: #101820; border: none;
+            padding: 12px 20px; margin: 6px; border-radius: 7px;
+            cursor: pointer; font-weight: bold;
+        }
+        button:hover { background: #e6ad14; }
+        button:disabled { opacity: .5; cursor: not-allowed; }
+        .score {
+            background: #101820; padding: 25px;
+            border-radius: 10px; margin: 20px 0;
+        }
+        .score h1 { font-size: 45px; }
+        .score p { margin: 10px; font-size: 18px; }
+        .buttons { display: flex; flex-wrap: wrap; justify-content: center; }
+        .hidden { display: none; }
+        #history {
+            background: #101820; padding: 15px; border-radius: 8px;
+            overflow-wrap: anywhere; min-height: 48px;
+        }
+        #result { color: #f5c542; }
+        @media (max-width: 500px) { .container { padding: 15px; } body { padding: 12px; } }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Cricket Scorecard</h1>
+
+    <section id="setup">
+        <h2>Match Setup</h2>
+        <input type="text" id="team1" placeholder="Team 1 Name">
+        <input type="text" id="team2" placeholder="Team 2 Name">
+        <input type="number" id="totalovers" placeholder="Total Overs" min="1" step="1">
+        <button onclick="startMatch()">Start Match</button>
+    </section>
+
+    <section id="scoreboard" class="hidden">
+        <h2 id="battingTeam"></h2>
+        <div class="score">
+            <h1 id="runs">0/0</h1>
+            <p>Overs: <span id="overs">0.0</span></p>
+            <p>Run Rate: <span id="runRate">0.00</span></p>
+            <p id="target"></p>
+        </div>
+
+        <h3>Scoring Controls</h3>
+        <div class="buttons">
+            <button onclick="addRuns(0)">0</button>
+            <button onclick="addRuns(1)">1</button>
+            <button onclick="addRuns(2)">2</button>
+            <button onclick="addRuns(3)">3</button>
+            <button onclick="addRuns(4)">4</button>
+            <button onclick="addRuns(6)">6</button>
+        </div>
+        <div class="buttons">
+            <button onclick="addExtra('wide')">Wide</button>
+            <button onclick="addExtra('noball')">No Ball</button>
+            <button onclick="addExtra('bye')">Bye</button>
+            <button onclick="addExtra('legbye')">Leg Bye</button>
+            <button onclick="addWicket()">Wicket</button>
+        </div>
+        <button onclick="undoLast()">Undo Last Ball</button>
+        <h3>Ball History</h3>
+        <div id="history"></div>
+        <h3 id="result"></h3>
+    </section>
+</div>
+
+<script>
+    let teams = [];
+    let totalOvers = 0;
+    let innings = 1;
+    let runs = 0;
+    let wickets = 0;
+    let balls = 0;
+    let target = 0;
+    let firstInningsScore = 0;
+    let history = [];
+
+    function startMatch() {
+        const t1 = document.getElementById("team1").value.trim();
+        const t2 = document.getElementById("team2").value.trim();
+        totalOvers = Number(document.getElementById("totalovers").value);
+
+        if (!t1 || !t2 || t1.toLowerCase() === t2.toLowerCase() ||
+            !Number.isInteger(totalOvers) || totalOvers < 1) {
+            alert("Enter two different team names and a valid number of overs!");
+            return;
+        }
+
+        teams = [t1, t2];
+        document.getElementById("setup").classList.add("hidden");
+        document.getElementById("scoreboard").classList.remove("hidden");
+        updateScore();
+    }
+
+    function saveHistory() {
+        history.push({
+            runs, wickets, balls, innings, firstInningsScore, target
+        });
+    }
+
+    function addRuns(value) {
+        if (matchOver()) return;
+        saveHistory();
+        runs += value;
+        balls++;
+        checkMatch();
+        updateScore();
+    }
+
+    function addExtra(type) {
+        if (matchOver()) return;
+        saveHistory();
+
+        // Wide and no-ball add one penalty run and do not count as a legal ball.
+        // Bye and leg-bye add one run here and count as a legal ball.
+        runs++;
+        if (type === "bye" || type === "legbye") balls++;
+
+        checkMatch();
+        updateScore();
+    }
+
+    function addWicket() {
+        if (matchOver()) return;
+        saveHistory();
+        wickets++;
+        balls++;
+        checkMatch();
+        updateScore();
+    }
+
+    function matchOver() {
+        return wickets >= 10 || balls >= totalOvers * 6 ||
+            (innings === 2 && runs >= target);
+    }
+
+    function checkMatch() {
+        if (innings === 1 && (wickets >= 10 || balls >= totalOvers * 6)) {
+            firstInningsScore = runs;
+            target = runs + 1;
+            innings = 2;
+            runs = 0;
+            wickets = 0;
+            balls = 0;
+            // Keep the full history so Undo can cross the innings break.
+        } else if (innings === 2 &&
+            (runs >= target || wickets >= 10 || balls >= totalOvers * 6)) {
+            finishMatch();
+        }
+    }
+
+    function finishMatch() {
+        let result;
+        if (runs >= target) {
+            result = teams[1] + " won by " + (10 - wickets) + " wickets!";
+        } else if (runs === firstInningsScore) {
+            result = "Match Tied!";
+        } else {
+            result = teams[0] + " won by " +
+                (firstInningsScore - runs) + " runs!";
+        }
+        document.getElementById("result").textContent = result;
+    }
+
+    function undoLast() {
+        if (history.length === 0) return;
+        const previous = history.pop();
+        runs = previous.runs;
+        wickets = previous.wickets;
+        balls = previous.balls;
+        innings = previous.innings;
+        firstInningsScore = previous.firstInningsScore;
+        target = previous.target;
+        document.getElementById("result").textContent = "";
+        updateScore();
+    }
+
+    function updateScore() {
+        document.getElementById("battingTeam").textContent =
+            teams[innings - 1] + " Batting";
+        document.getElementById("runs").textContent = runs + "/" + wickets;
+        document.getElementById("overs").textContent =
+            Math.floor(balls / 6) + "." + (balls % 6);
+
+        const completedOvers = balls / 6;
+        document.getElementById("runRate").textContent =
+            completedOvers === 0 ? "0.00" : (runs / completedOvers).toFixed(2);
+
+        document.getElementById("target").textContent =
+            innings === 2 ? "Target: " + target : "";
+
+        document.getElementById("history").textContent =
+            history.length ? history.map((h, i) =>
+                (i + 1) + ") " + h.runs + "/" + h.wickets
+            ).join("  →  ") : "No balls recorded yet";
+
+        const ended = innings === 2 &&
+            (runs >= target || wickets >= 10 || balls >= totalOvers * 6);
+        document.querySelectorAll("#scoreboard .buttons button, #scoreboard > button")
+            .forEach(button => button.disabled = ended);
+    }
+</script>
+</body>
+</html>
